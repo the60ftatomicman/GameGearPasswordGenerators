@@ -41,6 +41,10 @@
 .DEFINE ROM_PRINT_HEX   $7A3F
 .DEFINE ROM_PRINT_STRING $1306
 
+; Cursor position: first digit column, and the row just below the digits.
+.DEFINE CUR_X $0C
+.DEFINE CUR_Y $0D
+
 ; The title routine reaches this only after a newly pressed Start.  It keeps
 ; normal Start on state $02 and selects State $08 for held Up or Down.
 .BANK 0 SLOT 0
@@ -149,6 +153,7 @@ PasswordInitBank2:
 
 PasswordFrameBank2:
     call DrawPasswordRow
+    call DrawCursor
     ld a, (RAM_INPUT_NEW)
     ld hl, PW_CURSOR
     bit 2, a
@@ -216,14 +221,6 @@ PasswordFrameDone:
     ld (RAM_FRAME_TASKS), a
     ret
 
-GetCursorPtr:
-    ld a, (PW_CURSOR)
-    ld e, a
-    ld d, 0
-    ld hl, PW_BUF
-    add hl, de
-    ret
-
 ValidateAndDecode:
     ; Ninja field is a single hexadecimal value 0-F in digit 2.
     ; Digit 1 must be zero.
@@ -248,7 +245,7 @@ ValidateAndDecode:
     ;; Test to make sure its EVEN
     bit 0, a
     jr nz, @invalid
-    
+
     ; Apply immediately here.  No later State $01 callback or pending flag
     ; is involved, so a write breakpoint on these addresses should trigger
     ; as soon as a valid password is submitted.
@@ -319,5 +316,34 @@ PrintPair:
 PasswordText:
     .db $0B, $09, "PASSWORD", $00
     .db $0A, $0A, "ENTER CODE", $00
-    .db $0B, $0C, ">", $00
+    .db $0B, $0C, "-", $00
     .db $FF
+
+; ---- Cursor + GetCursorPtr, in the free gap $BE2B-$BE73 (59 of 73 bytes) ----
+.BANK 2 SLOT 2
+.SLOT 2
+.ORGA $BE2B
+DrawCursor:
+    ld a, (PW_CURSOR)
+    add a, a
+    add a, a
+    add a, a            ; A = cursor * 8
+    ld e, a
+    ld d, 0
+    ld hl, Cur0
+    add hl, de
+    jp ROM_PRINT_STRING
+
+; Each string must stay exactly 8 bytes, or the *8 math breaks.
+Cur0: .db CUR_X, CUR_Y, "-   ", $00, $FF
+Cur1: .db CUR_X, CUR_Y, " -  ", $00, $FF
+Cur2: .db CUR_X, CUR_Y, "  - ", $00, $FF
+Cur3: .db CUR_X, CUR_Y, "   -", $00, $FF
+
+GetCursorPtr:
+    ld a, (PW_CURSOR)
+    ld e, a
+    ld d, 0
+    ld hl, PW_BUF
+    add hl, de
+    ret
